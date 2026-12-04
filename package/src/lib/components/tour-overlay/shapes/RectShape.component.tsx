@@ -6,6 +6,8 @@ import { Rect } from "react-native-svg";
 import { type ShapeProps, transitionOf } from "../../../../helpers/shape";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const CORNER_RADIUS = 4;
+const MIN_SIZE = 2 * CORNER_RADIUS;
 
 export const RectShape = memo<ShapeProps>(props => {
   const { motion, padding, setReference, spot, useNativeDriver } = props;
@@ -29,6 +31,20 @@ export const RectShape = memo<ShapeProps>(props => {
   const size = useRef(new Animated.ValueXY({ x: width, y: height }, { useNativeDriver })).current;
   const origin = useRef(new Animated.ValueXY({ x, y }, { useNativeDriver })).current;
   const opacity = useRef(new Animated.Value(0, { useNativeDriver })).current;
+
+  // A bounce spring can overshoot to a negative size, which makes iOS abort
+  // when drawing the rounded rect. Clamp only unsafe frames and keep the
+  // identity range short to avoid overflow in native interpolation.
+  const { animatedHeight, animatedWidth } = useMemo(() => {
+    const clampMin = (value: Animated.Value): Animated.AnimatedInterpolation<number> => value.interpolate({
+      extrapolateLeft: "clamp",
+      extrapolateRight: "extend",
+      inputRange: [MIN_SIZE, MIN_SIZE + 1],
+      outputRange: [MIN_SIZE, MIN_SIZE + 1],
+    });
+
+    return { animatedHeight: clampMin(size.y), animatedWidth: clampMin(size.x) };
+  }, [size]);
 
   useEffect(() => {
     const transition = transitionOf({
@@ -56,12 +72,12 @@ export const RectShape = memo<ShapeProps>(props => {
     <AnimatedRect
       x={origin.x}
       y={origin.y}
-      width={size.x}
-      height={size.y}
+      width={animatedWidth}
+      height={animatedHeight}
       opacity={opacity}
       fill="black"
-      rx={4}
-      ry={4}
+      rx={CORNER_RADIUS}
+      ry={CORNER_RADIUS}
     />
   );
 }, isEqual);
